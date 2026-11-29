@@ -12,6 +12,7 @@ from app.services.document_storage import get_raw_file_bytes
 from app.services.document_extraction import extract_segments_from_document
 from app.services.document_normalization import normalize_extraction_results
 from app.services.document_chunking import prepare_content_units, token_assembler
+from app.services.document_embedding import embed_chunks
 from app.storage.s3 import get_s3_client
 from app.core.database.connection import SessionLocal 
 from app.core.config import S3_BUCKET_NAME
@@ -102,4 +103,10 @@ def token_assembler_by_worker(
 ):
     assembled_tokens = token_assembler(prepared_units, document_id, tokenizer=tokenizer)
     return assembled_tokens
+
+def embed_chunks_by_worker(
+    document_chunks
+):
+    embeddings = embed_chunks(document_chunks)
+    return embeddings
     
