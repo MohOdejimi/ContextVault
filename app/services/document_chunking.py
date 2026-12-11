@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, List
 
 from transformers import PreTrainedTokenizerFast
 
@@ -35,7 +35,7 @@ class DocumentChunk:
     text: str
     token_count: int
     sources: list[ChunkSource]
-    embedding: Optional[List[Floats]] = None
+    embedding: Optional[List[float]] = None
 
 
 @dataclass(frozen=True)

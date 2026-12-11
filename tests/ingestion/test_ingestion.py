@@ -937,5 +937,4 @@ def test_pdf_file_embeddings(client: TestClient, db_session: Session, mock_s3_cl
     assert assembled_tokens is not None
 
     embeddings = embed_chunks_by_worker(assembled_tokens)
-    print(repr(embeddings))
-    assert embeddings is None
+    assert embeddings is not None
