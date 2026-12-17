@@ -1,11 +1,13 @@
 import uuid
 import logging
 import signal
+import time
 
 from dataclasses import dataclass
 from sqlalchemy import delete
 from sqlalchemy.orm import Session, sessionmaker
 from transformers import AutoTokenizer
+from botocore.client import BaseClient
 
 from app.services.ingestion_jobs import claim_pending_job, mark_job_completed, mark_job_failed
 from app.services.document_metadata import load_document
@@ -16,6 +18,7 @@ from app.services.document_chunking import prepare_content_units, token_assemble
 from app.services.document_embedding import embed_chunks
 from app.core.database.connection import SessionLocal 
 from app.models.document_chunks import DocumentChunks
+from app.storage.s3 import create_s3_client
 
 
 logger = logging.getLogger(__name__)
@@ -71,8 +74,8 @@ def load_document_metadata(doc_id: int, session_factory=SessionLocal) -> Documen
 
         
 def obtain_file_bytes(
-        s3_key,
-        s3_client = None
+        s3_key: str,
+        s3_client: BaseClient
     ):
     try:
         file_bytes = get_raw_file_bytes(s3_key, s3_client)
@@ -113,14 +116,19 @@ def embed_chunks_by_worker(
     embeddings = embed_chunks(document_chunks)
     return embeddings
 
-def process_document(job: JobData):
-    meta = load_document_metadata(job.doc_id)
-    file_bytes =  obtain_file_bytes(meta.s3_key)
+def process_document(
+        job: JobData,
+        s3_client: BaseClient,
+        session_factory: sessionmaker[Session] = SessionLocal,
+    ):
+    meta = load_document_metadata(job.doc_id, session_factory=session_factory)
+    file_bytes = obtain_file_bytes(meta.s3_key, s3_client)
     segments = extract_segments_from_document_by_worker(file_bytes, meta)
     normalized = normalize_segments_by_worker(segments)
     units = prepare_content_units_by_worker(normalized)
     chunks = token_assembler_by_worker(units, job.doc_id)
-    embeddings = embed_chunks_by_worker(chunks)
+    embedded_chunks = embed_chunks_by_worker(chunks)
+    embeddings = [chunk.embedding for chunk in embedded_chunks]
 
     if len(chunks) != len(embeddings):
         raise ValueError(f"chunk/embedding mismatch: Chunks-Length: {len(chunks)}, Embeddings-Length: {len(embeddings)}")
@@ -143,31 +151,41 @@ def save_chunks_and_complete(job: JobData, chunks, embeddings, session_factory=S
                 token_count = chunk.token_count,
                 sources = chunk.sources,
             )
-            for i, (chunk, emb) in enumerate(zip(chunks, embeddings))
+            for i, (chunk, embd) in enumerate(zip(chunks, embeddings))
         ])
-
-# Record Failure 
 
 def record_failure(job: JobData, exc: Exception, session_factory=SessionLocal):
     with session_factory.begin() as db:
         mark_job_failed(db, job.job_id, job.claim_token, error=repr(exc)[:2000])
 
-def run_one_job() -> bool:
-    job = claim_one_job()
+def run_one_job(
+    s3_client: BaseClient,
+    session_factory: sessionmaker[Session] = SessionLocal,
+) -> bool:
+    job = claim_one_job(session_factory=session_factory)
 
     if job is None:
         return False
 
     try:
-        chunks, embeddings = process_document(job)
-        save_chunks_and_complete(job, chunks, embeddings)
+        chunks, embeddings = process_document(
+            job,
+            s3_client=s3_client,
+            session_factory=session_factory,
+        )
+        save_chunks_and_complete(
+            job,
+            chunks,
+            embeddings,
+            session_factory=session_factory,
+        )
         logger.info("job %s done: doc %s, %d chunks", job.job_id, job.doc_id, len(chunks))
     except ClaimLostError:
         logger.warning("job %s: claim lost, discarding result", job.job_id)
     except Exception as exc:
         logger.exception("job %s failed", job.job_id)
         try:
-            record_failure(job, exc)
+            record_failure(job, exc, session_factory=session_factory)
         except Exception:
             logger.exception("job %s: could not record failure", job.job_id)
 
@@ -183,9 +201,10 @@ def run_worker(poll_interval: float = 2.0):
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)
     logger.info("worker started")
+    s3_client = create_s3_client()
     while not _shutdown:
         try:
-            worked = run_one_job()
+            worked = run_one_job(s3_client=s3_client)
         except Exception:
             logger.exception("worker loop error")  
             worked = False

@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from typing import List
-from sqlalchemy import ForeignKey, TypeDecorator
+from sqlalchemy import ForeignKey, TypeDecorator, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, relationship, mapped_column 
 from pgvector.sqlalchemy import Vector
@@ -69,3 +69,18 @@ class DocumentChunks(Base):
     embedding: Mapped[List[float]] = mapped_column(Vector(768), nullable=False)
     token_count: Mapped[int] = mapped_column(nullable=False)
     sources: Mapped[list[ChunkSource]] = mapped_column(ChunkSourceListType(), nullable=False)
+
+    __table_args__ = (
+        Index(
+            "documents_embedding_hnsw_index",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={
+                "embedding": "vector_cosine_ops"
+            },
+            postgresql_with={
+                "m": 16,
+                "ef_construction": 64
+            },
+        ),
+    )

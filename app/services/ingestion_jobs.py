@@ -1,7 +1,7 @@
 import uuid 
 import logging
 
-from sqlalchemy import select, text, func, update
+from sqlalchemy import case, cast, literal, select, text, func, update
 from sqlalchemy.orm import Session
 
 from app.models.ingestion import IngestionJob, IngestionJobStatus 
@@ -52,12 +52,15 @@ def mark_job_failed(db, job_id: int, claim_token, error: str) -> bool:
             IngestionJob.status == IngestionJobStatus.PROCESSING,
         )
         .values(
-            status=case(
-                (
-                    IngestionJob.attempt_count < IngestionJob.max_attempts,
-                    IngestionJobStatus.PENDING,
+            status=cast(
+                case(
+                    (
+                        IngestionJob.attempt_count < IngestionJob.max_attempts,
+                        literal(IngestionJobStatus.PENDING.value),
+                    ),
+                    else_=literal(IngestionJobStatus.FAILED.value),
                 ),
-                else_=IngestionJobStatus.FAILED,
+                IngestionJob.status.type,
             ),
             last_error=error,
             claim_token=None,

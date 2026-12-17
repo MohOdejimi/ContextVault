@@ -1,6 +1,8 @@
 import boto3
 
 from botocore.exceptions import ClientError
+from botocore.client import BaseClient
+
 
 from app.storage.s3 import get_s3_client
 from app.core.config import S3_BUCKET_NAME
@@ -10,9 +12,8 @@ class ObjectNotFound(Exception):
 
 def get_raw_file_bytes(
         object_key: str,
-        client: boto3.client = None
+        client: BaseClient,
 ) -> bytes: 
-    client = client or get_s3_client()
     try:
         response = client.get_object(Bucket=S3_BUCKET_NAME, Key=object_key)
         with response["Body"] as body:
