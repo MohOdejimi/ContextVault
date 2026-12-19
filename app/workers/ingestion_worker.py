@@ -31,6 +31,8 @@ class ClaimLostError(Exception):
 class JobData:
     job_id: int
     doc_id: int 
+    user_id: int
+    document_name: str
     claim_token: uuid.UUID
 
 def claim_one_job(
@@ -45,6 +47,8 @@ def claim_one_job(
             data = JobData(
                 job_id = job.id,
                 doc_id = job.document_id,
+                user_id = job.user_id,
+                document_name = job.document_name,
                 claim_token = job.claim_token 
             )
 
@@ -145,6 +149,8 @@ def save_chunks_and_complete(job: JobData, chunks, embeddings, session_factory=S
         db.add_all([
             DocumentChunks(
                 document_id = job.doc_id,
+                user_id = job.user_id,
+                document_name = job.document_name,
                 chunk_index = i,
                 chunk_text = chunk.text,
                 embedding = embd,

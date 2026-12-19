@@ -120,7 +120,9 @@ async def upload_document(
         db.add(doc_details)
         db.flush()
         ingestion_job = IngestionJob(
-            document_id = doc_details.id
+            document_id = doc_details.id,
+            user_id =  doc_details.user_id,
+            document_name = doc_details.original_filename
         )
         db.add(ingestion_job)
         db.commit()

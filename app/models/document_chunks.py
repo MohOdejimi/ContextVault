@@ -64,6 +64,8 @@ class DocumentChunks(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete='CASCADE'), nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete='CASCADE'), nullable=False)
+    document_name: Mapped[str] = mapped_column(nullable=False)
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     chunk_text: Mapped[str] = mapped_column(nullable=False)
     embedding: Mapped[List[float]] = mapped_column(Vector(768), nullable=False)

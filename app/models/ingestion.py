@@ -25,6 +25,8 @@ class IngestionJob(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable = False)
+    user_id: Mapped[int] =  mapped_column(ForeignKey("users.id", ondelete='CASCADE'), nullable=False)
+    document_name: Mapped[str] = mapped_column(nullable=False)
     status: Mapped[IngestionJobStatus] = mapped_column(Enum(IngestionJobStatus, name = "job_states_enum", values_callable=lambda enum_cls: [e.value for e in enum_cls]),nullable = False, server_default = IngestionJobStatus.PENDING.value)
     attempt_count: Mapped[int] = mapped_column(nullable=False, server_default=text('0'))
     max_attempts: Mapped[int] = mapped_column(nullable=False, server_default=text("3"))
